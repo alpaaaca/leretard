@@ -15,7 +15,6 @@ LeRetard is a mobile app for friend-group punctuality accountability. Users crea
 | Client state | Zustand |
 | Location | expo-location |
 | Push notifications | expo-notifications + FCM |
-| Animations | lottie-react-native |
 | Language | JavaScript |
 
 ## Project structure
