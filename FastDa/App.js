@@ -3,8 +3,26 @@ import { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet, Text, TextInput, TouchableOpacity,
   View, ActivityIndicator, ScrollView, KeyboardAvoidingView,
-  Platform, Modal, SafeAreaView,
+  Platform, Modal, SafeAreaView, Dimensions,
 } from 'react-native';
+
+const { width: W, height: H } = Dimensions.get('window');
+const BW = 390;
+const BH = 844;
+const s  = (n) => Math.round((W / BW) * n);
+const vs = (n) => Math.round((H / BH) * n);
+const ms = (n, f = 0.5) => Math.round(n + (s(n) - n) * f);
+
+const C = {
+  bg:       '#FFF2EA',   // light peach background
+  surface:  '#FFFFFF',   // inputs, cards
+  border:   '#F0D4BC',   // borders, dividers
+  primary:  '#D45E28',   // avatar, buttons, FAB
+  textMain: '#1C0800',   // headings and body
+  textSub:  '#C4906A',   // secondary / labels
+  textHint: '#D8AA88',   // placeholders / hints
+  error:    '#C0392B',
+};
 import MapView, { Marker } from 'react-native-maps';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Location from 'expo-location';
@@ -29,7 +47,7 @@ export default function App() {
   if (loading) {
     return (
       <View style={styles.container}>
-        <ActivityIndicator color="#111" />
+        <ActivityIndicator color={C.primary} />
         <StatusBar style="dark" />
       </View>
     );
@@ -39,14 +57,33 @@ export default function App() {
   if (screen === 'createMeetup') return <CreateMeetupScreen session={session} onBack={() => setScreen('home')} />;
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.welcome}>Hey, {session.username}</Text>
-      <Text style={styles.sub}>Ready to call someone out?</Text>
-      <TouchableOpacity style={styles.button} onPress={() => setScreen('createMeetup')}>
-        <Text style={styles.buttonText}>+ New Meetup</Text>
-      </TouchableOpacity>
+    <SafeAreaView style={homeStyles.screen}>
       <StatusBar style="dark" />
-    </View>
+
+      <View style={homeStyles.header}>
+        <View style={homeStyles.avatar}>
+          <Text style={homeStyles.avatarLetter}>
+            {session.username.charAt(0).toUpperCase()}
+          </Text>
+        </View>
+        <Text style={homeStyles.username}>{session.username}</Text>
+        <Text style={homeStyles.greeting}>Ready to call someone out?</Text>
+      </View>
+
+      <View style={homeStyles.divider} />
+
+      <Text style={homeStyles.sectionTitle}>UPCOMING</Text>
+
+      <View style={homeStyles.emptyState}>
+        <Text style={homeStyles.emptyIcon}>🗓</Text>
+        <Text style={homeStyles.emptyText}>No meetups scheduled</Text>
+        <Text style={homeStyles.emptyHint}>Create one with the button below</Text>
+      </View>
+
+      <TouchableOpacity style={homeStyles.fab} onPress={() => setScreen('createMeetup')}>
+        <Text style={homeStyles.fabIcon}>＋</Text>
+      </TouchableOpacity>
+    </SafeAreaView>
   );
 }
 
@@ -82,7 +119,7 @@ function OnboardingScreen({ onSession }) {
       <TextInput
         style={styles.input}
         placeholder="username"
-        placeholderTextColor="#bbb"
+        placeholderTextColor={C.textHint}
         value={username}
         onChangeText={setUsername}
         autoCapitalize="none"
@@ -214,7 +251,7 @@ function LocationPickerModal({ visible, onConfirm, onClose }) {
           </MapView>
         ) : (
           <View style={[StyleSheet.absoluteFill, mapStyles.mapLoading]}>
-            <ActivityIndicator color="#111" />
+            <ActivityIndicator color={C.primary} />
           </View>
         )}
 
@@ -223,13 +260,13 @@ function LocationPickerModal({ visible, onConfirm, onClose }) {
             <TextInput
               style={mapStyles.searchInput}
               placeholder="Search a place..."
-              placeholderTextColor="#bbb"
+              placeholderTextColor={C.textHint}
               value={query}
               onChangeText={handleChange}
               autoCorrect={false}
             />
             {searching
-              ? <ActivityIndicator size="small" color="#aaa" style={{ marginRight: 12 }} />
+              ? <ActivityIndicator size="small" color={C.textSub} style={{ marginRight: s(12) }} />
               : <TouchableOpacity onPress={close} style={{ marginRight: 12 }}>
                   <Text style={mapStyles.closeBtn}>✕</Text>
                 </TouchableOpacity>
@@ -366,7 +403,7 @@ function CreateMeetupScreen({ session, onBack }) {
           <Text style={styles.title}>New Meetup</Text>
 
           <Text style={styles.label}>Title</Text>
-          <TextInput style={styles.input} placeholder="Friday night drinks" placeholderTextColor="#bbb"
+          <TextInput style={styles.input} placeholder="Friday night drinks" placeholderTextColor={C.textHint}
             value={form.title} onChangeText={v => set('title', v)} />
 
           <Text style={styles.label}>Location</Text>
@@ -388,7 +425,7 @@ function CreateMeetupScreen({ session, onBack }) {
           )}
 
           <Text style={styles.label}>Punishment for latecomers</Text>
-          <TextInput style={styles.input} placeholder="First round of drinks" placeholderTextColor="#bbb"
+          <TextInput style={styles.input} placeholder="First round of drinks" placeholderTextColor={C.textHint}
             value={form.punishment} onChangeText={v => set('punishment', v)} />
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -435,84 +472,84 @@ function CreateMeetupScreen({ session, onBack }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f7f7f5',
+    backgroundColor: C.bg,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    padding: s(24),
   },
   scrollContainer: {
-    backgroundColor: '#f7f7f5',
-    padding: 24,
-    paddingTop: 60,
+    backgroundColor: C.bg,
+    padding: s(24),
+    paddingTop: vs(60),
     flexGrow: 1,
   },
   title: {
-    color: '#111',
-    fontSize: 32,
+    color: C.textMain,
+    fontSize: ms(32),
     fontWeight: '700',
-    marginBottom: 8,
+    marginBottom: vs(8),
   },
   welcome: {
-    color: '#111',
-    fontSize: 24,
+    color: C.textMain,
+    fontSize: ms(24),
     fontWeight: '600',
   },
   sub: {
-    color: '#aaa',
-    fontSize: 14,
-    marginBottom: 32,
+    color: C.textSub,
+    fontSize: ms(14),
+    marginBottom: vs(32),
   },
   label: {
-    color: '#aaa',
-    fontSize: 12,
-    marginBottom: 6,
+    color: C.textSub,
+    fontSize: ms(12),
+    marginBottom: vs(6),
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   input: {
     width: '100%',
-    backgroundColor: '#fff',
-    color: '#111',
-    padding: 16,
-    borderRadius: 10,
-    fontSize: 16,
-    marginBottom: 20,
+    backgroundColor: C.surface,
+    color: C.textMain,
+    padding: s(16),
+    borderRadius: s(10),
+    fontSize: ms(16),
+    marginBottom: vs(20),
     borderWidth: 1,
-    borderColor: '#e8e8e6',
+    borderColor: C.border,
   },
   locationBtn: {
     justifyContent: 'center',
   },
   locationText: {
-    color: '#111',
-    fontSize: 15,
+    color: C.textMain,
+    fontSize: ms(15),
   },
   locationPlaceholder: {
-    color: '#bbb',
-    fontSize: 15,
+    color: C.textHint,
+    fontSize: ms(15),
   },
   button: {
     width: '100%',
-    backgroundColor: '#111',
-    padding: 16,
-    borderRadius: 10,
+    backgroundColor: C.primary,
+    padding: s(16),
+    borderRadius: s(10),
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: vs(4),
   },
   buttonText: {
     color: '#fff',
-    fontSize: 16,
+    fontSize: ms(16),
     fontWeight: '600',
   },
   back: {
-    color: '#aaa',
-    fontSize: 15,
-    marginBottom: 24,
+    color: C.textSub,
+    fontSize: ms(15),
+    marginBottom: vs(24),
   },
   error: {
-    color: '#c0392b',
-    marginBottom: 12,
-    fontSize: 13,
+    color: C.error,
+    marginBottom: vs(12),
+    fontSize: ms(13),
   },
   pickerBackdrop: {
     flex: 1,
@@ -520,26 +557,119 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.3)',
   },
   pickerSheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    paddingBottom: 24,
+    backgroundColor: C.surface,
+    borderTopLeftRadius: s(16),
+    borderTopRightRadius: s(16),
+    paddingBottom: vs(24),
   },
   pickerHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    padding: 16,
+    padding: s(16),
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0ee',
+    borderBottomColor: C.border,
   },
   pickerCancel: {
-    color: '#aaa',
-    fontSize: 16,
+    color: C.textSub,
+    fontSize: ms(16),
   },
   pickerDone: {
-    color: '#111',
-    fontSize: 16,
+    color: C.textMain,
+    fontSize: ms(16),
     fontWeight: '600',
+  },
+});
+
+const homeStyles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: C.bg,
+  },
+  header: {
+    alignItems: 'center',
+    paddingHorizontal: s(24),
+    paddingTop: vs(48),
+    paddingBottom: vs(28),
+  },
+  avatar: {
+    width: s(80),
+    height: s(80),
+    borderRadius: s(40),
+    backgroundColor: C.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarLetter: {
+    color: '#fff',
+    fontSize: ms(32),
+    fontWeight: '600',
+  },
+  username: {
+    color: C.textMain,
+    fontSize: ms(18),
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    marginTop: vs(14),
+  },
+  greeting: {
+    color: C.textSub,
+    fontSize: ms(12),
+    marginTop: vs(4),
+  },
+  divider: {
+    height: 1,
+    backgroundColor: C.border,
+    marginHorizontal: s(24),
+    marginTop: vs(4),
+    marginBottom: vs(24),
+  },
+  sectionTitle: {
+    color: C.textSub,
+    fontSize: ms(11),
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    paddingHorizontal: s(24),
+    marginBottom: vs(20),
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingTop: vs(48),
+    paddingBottom: vs(120),
+  },
+  emptyIcon: {
+    fontSize: ms(36),
+    marginBottom: vs(12),
+  },
+  emptyText: {
+    color: C.textSub,
+    fontSize: ms(15),
+    fontWeight: '500',
+  },
+  emptyHint: {
+    color: C.textHint,
+    fontSize: ms(13),
+    marginTop: vs(4),
+  },
+  fab: {
+    position: 'absolute',
+    bottom: vs(32),
+    right: s(24),
+    width: s(56),
+    height: s(56),
+    borderRadius: s(28),
+    backgroundColor: C.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: C.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  fabIcon: {
+    color: '#fff',
+    fontSize: ms(26),
+    includeFontPadding: false,
   },
 });
 
@@ -551,11 +681,11 @@ const mapStyles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    margin: 16,
-    backgroundColor: '#fff',
-    borderRadius: 12,
+    margin: s(16),
+    backgroundColor: C.surface,
+    borderRadius: s(12),
     borderWidth: 1,
-    borderColor: '#e8e8e6',
+    borderColor: C.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -564,20 +694,21 @@ const mapStyles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    padding: 14,
-    fontSize: 16,
-    color: '#111',
+    padding: s(14),
+    fontSize: ms(16),
+    color: C.textMain,
   },
   closeBtn: {
-    color: '#aaa',
-    fontSize: 16,
+    color: C.textSub,
+    fontSize: ms(16),
+    marginRight: s(12),
   },
   suggestions: {
-    marginHorizontal: 16,
-    backgroundColor: '#fff',
-    borderRadius: 12,
+    marginHorizontal: s(16),
+    backgroundColor: C.surface,
+    borderRadius: s(12),
     borderWidth: 1,
-    borderColor: '#e8e8e6',
+    borderColor: C.border,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -586,35 +717,35 @@ const mapStyles = StyleSheet.create({
     elevation: 4,
   },
   suggestion: {
-    padding: 14,
+    padding: s(14),
   },
   suggestionBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0ee',
+    borderBottomColor: C.border,
   },
   suggestionText: {
-    color: '#333',
-    fontSize: 14,
+    color: C.textMain,
+    fontSize: ms(14),
   },
   bottom: {
-    padding: 16,
+    padding: s(16),
   },
   confirmBtn: {
-    backgroundColor: '#111',
-    padding: 16,
-    borderRadius: 12,
+    backgroundColor: C.primary,
+    padding: s(16),
+    borderRadius: s(12),
     alignItems: 'center',
   },
   confirmDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: C.border,
   },
   confirmText: {
     color: '#fff',
-    fontSize: 16,
+    fontSize: ms(16),
     fontWeight: '600',
   },
   mapLoading: {
-    backgroundColor: '#f7f7f5',
+    backgroundColor: C.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
