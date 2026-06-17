@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet, Text, TextInput, TouchableOpacity,
   View, ActivityIndicator, ScrollView, KeyboardAvoidingView,
-  Platform, Modal, SafeAreaView, Dimensions,
+  Platform, Modal, SafeAreaView, Dimensions, FlatList,
 } from 'react-native';
 
 const { width: W, height: H } = Dimensions.get('window');
@@ -14,15 +14,20 @@ const vs = (n) => Math.round((H / BH) * n);
 const ms = (n, f = 0.5) => Math.round(n + (s(n) - n) * f);
 
 const C = {
-  bg:       '#FFF2EA',   // light peach background
+  bg:       '#E8F7F5',   // light mint background
   surface:  '#FFFFFF',   // inputs, cards
-  border:   '#F0D4BC',   // borders, dividers
-  primary:  '#D45E28',   // avatar, buttons, FAB
-  textMain: '#1C0800',   // headings and body
-  textSub:  '#C4906A',   // secondary / labels
-  textHint: '#D8AA88',   // placeholders / hints
+  border:   '#B2DDD8',   // borders, dividers
+  primary:  '#1A9E90',   // avatar, buttons, FAB
+  textMain: '#0C1F1D',   // headings and body
+  textSub:  '#5A9E98',   // secondary / labels
+  textHint: '#8CCCC8',   // placeholders / hints
   error:    '#C0392B',
 };
+
+const CARD_WIDTH = W - s(48); // s(24) margin each side, one card fills the view
+const CARD_GAP   = s(16);
+const CARD_SNAP  = CARD_WIDTH + CARD_GAP;
+const CARD_HEIGHT = vs(200);
 import MapView, { Marker } from 'react-native-maps';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Location from 'expo-location';
@@ -34,6 +39,10 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [screen, setScreen] = useState('home');
+  const [meetups, setMeetups] = useState([]);
+  const [loadingMeetups, setLoadingMeetups] = useState(false);
+  const [cardIndex, setCardIndex] = useState(0);
+  const [stats, setStats] = useState({ hosted: 0, onTime: 0, late: 0 });
 
   useEffect(() => {
     (async () => {
@@ -43,6 +52,34 @@ export default function App() {
       setLoading(false);
     })();
   }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    fetchMeetups();
+    fetchStats();
+  }, [session]);
+
+  async function fetchMeetups() {
+    setLoadingMeetups(true);
+    const { data } = await supabase
+      .from('meetups')
+      .select('*')
+      .eq('created_by', session.deviceId)
+      .eq('status', 'upcoming')
+      .order('scheduled_at', { ascending: true });
+    setMeetups(data || []);
+    setLoadingMeetups(false);
+  }
+
+  async function fetchStats() {
+    const [{ count: hosted }, { data: rows }] = await Promise.all([
+      supabase.from('meetups').select('*', { count: 'exact', head: true }).eq('created_by', session.deviceId),
+      supabase.from('participants').select('status').eq('user_id', session.deviceId),
+    ]);
+    const onTime = (rows || []).filter(p => p.status === 'on-time').length;
+    const late   = (rows || []).filter(p => p.status === 'late').length;
+    setStats({ hosted: hosted || 0, onTime, late });
+  }
 
   if (loading) {
     return (
@@ -54,36 +91,175 @@ export default function App() {
   }
 
   if (!session) return <OnboardingScreen onSession={setSession} />;
-  if (screen === 'createMeetup') return <CreateMeetupScreen session={session} onBack={() => setScreen('home')} />;
+  if (screen === 'createMeetup') return (
+    <CreateMeetupScreen
+      session={session}
+      onBack={() => { setScreen('home'); fetchMeetups(); }}
+    />
+  );
 
   return (
     <SafeAreaView style={homeStyles.screen}>
       <StatusBar style="dark" />
 
-      <View style={homeStyles.header}>
-        <View style={homeStyles.avatar}>
-          <Text style={homeStyles.avatarLetter}>
-            {session.username.charAt(0).toUpperCase()}
-          </Text>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: vs(100) }}>
+        <View style={homeStyles.header}>
+          <View style={homeStyles.avatar}>
+            <Text style={homeStyles.avatarLetter}>
+              {session.username.charAt(0).toUpperCase()}
+            </Text>
+          </View>
+          <Text style={homeStyles.username}>{session.username}</Text>
+          <Text style={homeStyles.greeting}>Ready to call someone out?</Text>
         </View>
-        <Text style={homeStyles.username}>{session.username}</Text>
-        <Text style={homeStyles.greeting}>Ready to call someone out?</Text>
-      </View>
 
-      <View style={homeStyles.divider} />
+        <View style={homeStyles.divider} />
 
-      <Text style={homeStyles.sectionTitle}>UPCOMING</Text>
+        <Text style={homeStyles.sectionTitle}>UPCOMING</Text>
 
-      <View style={homeStyles.emptyState}>
-        <Text style={homeStyles.emptyIcon}>🗓</Text>
-        <Text style={homeStyles.emptyText}>No meetups scheduled</Text>
-        <Text style={homeStyles.emptyHint}>Create one with the button below</Text>
-      </View>
+        {loadingMeetups ? (
+          <ActivityIndicator color={C.primary} style={{ marginTop: vs(40) }} />
+        ) : meetups.length === 0 ? (
+          <View style={homeStyles.emptyState}>
+            <Text style={homeStyles.emptyIcon}>🗓</Text>
+            <Text style={homeStyles.emptyText}>No meetups scheduled</Text>
+            <Text style={homeStyles.emptyHint}>Create one with the button below</Text>
+          </View>
+        ) : (
+          <View>
+            <FlatList
+              data={meetups}
+              keyExtractor={item => item.id}
+              renderItem={({ item }) => <MeetupCard meetup={item} />}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={CARD_SNAP}
+              snapToAlignment="start"
+              decelerationRate="fast"
+              contentContainerStyle={homeStyles.carousel}
+              style={{ flexGrow: 0 }}
+              scrollEnabled
+              onMomentumScrollEnd={e => {
+                setCardIndex(Math.round(e.nativeEvent.contentOffset.x / CARD_SNAP));
+              }}
+            />
+            {meetups.length > 1 && (
+              <View style={homeStyles.dots}>
+                {meetups.map((_, i) => (
+                  <View key={i} style={[homeStyles.dot, i === cardIndex && homeStyles.dotActive]} />
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
+        <StatsSection stats={stats} />
+      </ScrollView>
 
       <TouchableOpacity style={homeStyles.fab} onPress={() => setScreen('createMeetup')}>
         <Text style={homeStyles.fabIcon}>＋</Text>
       </TouchableOpacity>
     </SafeAreaView>
+  );
+}
+
+const RANKS = [
+  { min: 0,  icon: '🌱', title: 'Newbie',  color: C.textHint },
+  { min: 1,  icon: '🎯', title: 'Rookie',  color: C.textSub  },
+  { min: 5,  icon: '🔥', title: 'Regular', color: C.primary  },
+  { min: 15, icon: '🏆', title: 'Legend',  color: '#E5A020'  },
+];
+
+function getRank(hosted) {
+  return [...RANKS].reverse().find(r => hosted >= r.min) || RANKS[0];
+}
+
+function StatsSection({ stats }) {
+  const { hosted, onTime, late } = stats;
+  const total = onTime + late;
+  const score = total === 0 ? '—' : `${Math.round((onTime / total) * 100)}%`;
+  const rank = getRank(hosted);
+
+  const tiles = [
+    { icon: '🗓', value: hosted, label: 'Hosted'  },
+    { icon: '✅', value: onTime, label: 'On Time' },
+    { icon: '😅', value: late,   label: 'Late'    },
+    { icon: '🎯', value: score,  label: 'Score'   },
+  ];
+
+  return (
+    <View style={statStyles.section}>
+      <View style={statStyles.header}>
+        <Text style={statStyles.sectionTitle}>YOUR STATS</Text>
+        <View style={[statStyles.rankBadge, { borderColor: rank.color }]}>
+          <Text style={statStyles.rankIcon}>{rank.icon}</Text>
+          <Text style={[statStyles.rankTitle, { color: rank.color }]}>{rank.title}</Text>
+        </View>
+      </View>
+      <View style={statStyles.grid}>
+        {tiles.map(t => (
+          <View key={t.label} style={statStyles.tile}>
+            <Text style={statStyles.tileIcon}>{t.icon}</Text>
+            <Text style={statStyles.tileValue}>{t.value}</Text>
+            <Text style={statStyles.tileLabel}>{t.label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function useCountdown(target) {
+  const [diff, setDiff] = useState(target - Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setDiff(target - Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [target]);
+  return diff;
+}
+
+function formatCountdown(ms) {
+  if (ms <= 0) return 'Now!';
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+function MeetupCard({ meetup }) {
+  const target = new Date(meetup.scheduled_at).getTime();
+  const diff = useCountdown(target);
+  const timeStr = new Date(target).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  return (
+    <View style={cardStyles.card}>
+      {/* Left — countdown */}
+      <View style={cardStyles.left}>
+        <Text style={cardStyles.countdownLabel}>Starts in</Text>
+        <Text style={cardStyles.countdown} numberOfLines={1}>{formatCountdown(diff)}</Text>
+        <Text style={cardStyles.atLabel}>At</Text>
+        <Text style={cardStyles.atTime}>{timeStr}</Text>
+      </View>
+
+      <View style={cardStyles.vDivider} />
+
+      {/* Right — details */}
+      <View style={cardStyles.right}>
+        <Text style={cardStyles.title} numberOfLines={2}>{meetup.title}</Text>
+        <View style={cardStyles.detailRow}>
+          <Text style={cardStyles.detailIcon}>📍</Text>
+          <Text style={cardStyles.detailText} numberOfLines={2}>{meetup.location}</Text>
+        </View>
+        <View style={cardStyles.detailRow}>
+          <Text style={cardStyles.detailIcon}>⚡</Text>
+          <Text style={cardStyles.detailText} numberOfLines={2}>{meetup.punishment}</Text>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -631,6 +807,28 @@ const homeStyles = StyleSheet.create({
     paddingHorizontal: s(24),
     marginBottom: vs(20),
   },
+  carousel: {
+    paddingHorizontal: s(24),
+    gap: CARD_GAP,
+  },
+  dots: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: s(6),
+    marginTop: vs(14),
+  },
+  dot: {
+    width: s(6),
+    height: s(6),
+    borderRadius: s(3),
+    backgroundColor: C.border,
+  },
+  dotActive: {
+    width: s(18),
+    backgroundColor: C.primary,
+    borderRadius: s(3),
+  },
   emptyState: {
     alignItems: 'center',
     paddingTop: vs(48),
@@ -662,7 +860,7 @@ const homeStyles = StyleSheet.create({
     justifyContent: 'center',
     shadowColor: C.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.6,
     shadowRadius: 12,
     elevation: 6,
   },
@@ -670,6 +868,152 @@ const homeStyles = StyleSheet.create({
     color: '#fff',
     fontSize: ms(26),
     includeFontPadding: false,
+  },
+});
+
+const cardStyles = StyleSheet.create({
+  card: {
+    width: CARD_WIDTH,
+    height: CARD_HEIGHT,
+    backgroundColor: C.primary,
+    borderRadius: s(20),
+    flexDirection: 'row',
+    overflow: 'hidden',
+    shadowColor: C.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  left: {
+    width: '42%',
+    padding: s(20),
+    justifyContent: 'center',
+  },
+  countdownLabel: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: ms(11),
+    marginBottom: vs(4),
+  },
+  countdown: {
+    color: '#fff',
+    fontSize: ms(34),
+    fontWeight: '700',
+    letterSpacing: -1,
+    marginBottom: vs(14),
+  },
+  atLabel: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: ms(11),
+    marginBottom: vs(3),
+  },
+  atTime: {
+    color: '#fff',
+    fontSize: ms(16),
+    fontWeight: '600',
+  },
+  vDivider: {
+    width: 1,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    marginVertical: s(20),
+  },
+  right: {
+    flex: 1,
+    padding: s(20),
+    justifyContent: 'center',
+    gap: vs(10),
+  },
+  title: {
+    color: '#fff',
+    fontSize: ms(17),
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    marginBottom: vs(4),
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: s(7),
+  },
+  detailIcon: {
+    fontSize: ms(13),
+    lineHeight: ms(19),
+  },
+  detailText: {
+    flex: 1,
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: ms(13),
+    lineHeight: ms(19),
+  },
+});
+
+const statStyles = StyleSheet.create({
+  section: {
+    paddingHorizontal: s(24),
+    marginTop: vs(28),
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: vs(14),
+  },
+  sectionTitle: {
+    color: C.textSub,
+    fontSize: ms(11),
+    fontWeight: '600',
+    letterSpacing: 1.2,
+  },
+  rankBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(5),
+    borderWidth: 1,
+    borderRadius: s(20),
+    paddingHorizontal: s(10),
+    paddingVertical: vs(4),
+  },
+  rankIcon: {
+    fontSize: ms(13),
+  },
+  rankTitle: {
+    fontSize: ms(12),
+    fontWeight: '700',
+  },
+  grid: {
+    flexDirection: 'row',
+    gap: s(10),
+  },
+  tile: {
+    flex: 1,
+    backgroundColor: C.surface,
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingVertical: vs(14),
+    alignItems: 'center',
+    gap: vs(4),
+    shadowColor: C.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  tileIcon: {
+    fontSize: ms(20),
+  },
+  tileValue: {
+    color: C.textMain,
+    fontSize: ms(20),
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  tileLabel: {
+    color: C.textSub,
+    fontSize: ms(10),
+    fontWeight: '500',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
 });
 

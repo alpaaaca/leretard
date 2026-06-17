@@ -9,4 +9,15 @@
 # Directions
 - I want the app to look minimalistic and the background should go for lighter colors
 - an option to be able to add a meetup
-- 
+- the location should be powered by something like openmaps or google maps, how to do this?
+- is it possible to show the suggestions on the map itself?
+- the map should get the current location of the user and start off would be from there to make it easier
+
+
+
+# todo
+- score board 
+- active / non-active
+- settings / profile
+- grace period / customizable
+- emojis
